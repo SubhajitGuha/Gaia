@@ -20,11 +20,57 @@ namespace Gaia {
 	Application* Application::getApplication;
 	uint32_t Application::frameNum = 0;
 	TimeStep Application::deltaTime(0.0);
+
+	//this task keeps executing
+	struct RunLoopPinnedTask : enki::IPinnedTask
+	{
+		RunLoopPinnedTask(Application& app)
+		{
+			ts = &app.taskScheduler;
+		}
+		void Execute() override
+		{
+			while (ts->GetIsRunning() && execute)
+			{
+				ts->WaitForNewPinnedTasks();
+				ts->RunPinnedTasks();
+			}
+		}
+		bool execute = true;
+		enki::TaskScheduler* ts = nullptr;
+	};
+
+	struct AsyncLoadTask : enki::IPinnedTask
+	{
+		void Execute() override
+		{
+			while (execute) {
+				if (sceneData)
+					sceneData->update();
+			}
+		}
+
+	public:
+		bool execute = true;
+		std::shared_ptr<AsyncSceneData> sceneData = nullptr;
+	};
+
 	Application::Application()
 	{
 		getApplication = this;
 		m_window = ref<Window>(Window::Create({ "Gaia", 1920, 1200 }));
 		m_window->SetCallbackEvent(HZ_BIND_FN(OnEvent));
+
+		scene_ = Gaia::Scene::create(SceneDescriptor{
+		.meshPath = "",
+		.windowWidth = m_window->GetWidth(),
+		.windowHeight = m_window->GetHeight()
+			});
+		//scene_->mesh_->Load("C:/Users/Subhajit/OneDrive/Documents/cornell_box.gltf");
+		renderer_ = Gaia::Renderer::create(m_window->GetNativeWindow(), *scene_);
+		//renderer_->asyncSceneData->m_MeshPaths.push(strdup("C:/Users/Subhajit/OneDrive/Documents/cornell_box.gltf")); //correct way to add a mesh path 
+		//renderer_->asyncSceneData->m_MeshPaths.push(strdup("E:/Bistro_v5_2/bistro_ext.gltf")); //correct way to add a mesh path 
+		renderer_->asyncSceneData->m_MeshPaths.push(strdup("C:/Users/Subhajit/OneDrive/Documents/sponza.gltf")); //correct way to add a mesh path 
 
 	}
 	//ImGui layer is created when we set the rendering context
@@ -84,6 +130,35 @@ namespace Gaia {
 
 	void Application::Run()
 	{
+		GAIA_CORE_INFO("main thread id {}", std::this_thread::get_id());
+
+		enki::TaskSchedulerConfig tsConfig;
+		tsConfig.numTaskThreadsToCreate += 1;
+		taskScheduler.Initialize(tsConfig);
+
+		//
+		RunLoopPinnedTask loopTask(*this);
+		loopTask.threadNum = taskScheduler.GetNumTaskThreads() - 1;
+		loopTask.m_Priority = enki::TaskPriority::TASK_PRIORITY_LOW;
+		taskScheduler.AddPinnedTask(&loopTask);
+
+		/*RunLoopPinnedTask_Texture loopTaskTexture(*this);
+		loopTaskTexture.threadNum = taskScheduler.GetNumTaskThreads() - 2;
+		loopTaskTexture.m_Priority = enki::TaskPriority::TASK_PRIORITY_LOW;
+		taskScheduler.AddPinnedTask(&loopTaskTexture);*/
+
+		AsyncLoadTask asyncTask;
+		asyncTask.threadNum = loopTask.threadNum;
+		asyncTask.sceneData = renderer_->asyncSceneData;
+		asyncTask.m_Priority = enki::TaskPriority::TASK_PRIORITY_LOW;
+		taskScheduler.AddPinnedTask(&asyncTask);
+
+		/*AsyncTextureLoadTask asyncTexTask;
+		asyncTexTask.threadNum = loopTaskTexture.threadNum;
+		asyncTexTask.texData = renderer_->asyncTexData;
+		asyncTexTask.m_Priority = enki::TaskPriority::TASK_PRIORITY_LOW;
+		taskScheduler.AddPinnedTask(&asyncTexTask);*/
+
 		while (m_Running) //render loop
 		{
 			m_window->OnUpdate();
@@ -91,6 +166,10 @@ namespace Gaia {
 			float time = glfwGetTime();
 			deltaTime = time - m_LastFrameTime;//this is the delta time (time btn last and present frame or time required to render a frame)
 			m_LastFrameTime = time;
+
+			scene_->update(deltaTime);
+			renderer_->update(*scene_);
+			renderer_->render(*scene_);
 
 			//layers render layer and game layers
 			for (Layer* layer : m_layerstack)
@@ -105,6 +184,12 @@ namespace Gaia {
 			frameNum++;
 		}
 		m_ImGuiLayer->OnDetach();
+		asyncTask.execute = false;
+		loopTask.execute = false;
+		//loopTaskTexture.execute = false;
+		//asyncTexTask.execute = false;
+
+		taskScheduler.WaitforAllAndShutdown();
 	}
 
 

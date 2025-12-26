@@ -1,0 +1,22 @@
+-r
+E:\Gaia\Gaia_Editor\Intel® VTune™ Profiler Results\Gaia_Editor\r001tr
+--stack-stitching
+--data-limit-mb=1000
+--disk-space-limit=0
+--mrte-type=java,dotnet,python
+--itt-config=openmp
+--stack-unwind-limit=8388608
+--itt-config=frame
+--itt-config=task,event,counter
+--stackwalk=offline
+--mrte-mode=auto
+--type=cpu:counters:nostack
+--type=cpu:stack
+--interval=10
+--type=threading:stack
+--type=waiting:stack
+--type=io:stack
+--platform-type=151
+--app-working-dir=E:\Gaia\Gaia_Editor\
+--
+E:\Gaia\bin\Debug-windows-x86_64\Gaia_Editor\Gaia_Editor.exe

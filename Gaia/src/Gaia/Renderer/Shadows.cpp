@@ -57,9 +57,11 @@ namespace Gaia {
 		shadowDescSetLayout_ = context->createDescriptorSetLayout(dslDesc);
 
 		ShaderModuleDesc vertexShaderDesc("E:/Gaia/Gaia/src/Gaia/Renderer/Shaders/vert_shadow.spv", Stage_Vert);
+		vertexShaderDesc.pushConstantSize = sizeof(renderer_->pushConstants);
 		vertexShader_ = context->createShaderModule(vertexShaderDesc);
 
 		ShaderModuleDesc frageShaderDesc("E:/Gaia/Gaia/src/Gaia/Renderer/Shaders/frag_shadow.spv", Stage_Frag);
+		frageShaderDesc.pushConstantSize = sizeof(renderer_->pushConstants);
 		fragmentShader_ = context->createShaderModule(frageShaderDesc);
 
 		RenderPipelineDesc rps{
@@ -71,9 +73,9 @@ namespace Gaia {
 			.windingMode = WindingMode_CCW,
 			.polygonMode = PolygonMode_Fill,
 		};
-		rps.descriptorSetLayout[0] = renderer->mvpMatrixDescriptorSetLayout;
-		rps.descriptorSetLayout[1] = renderer->meshDescriptorSet;
-		rps.descriptorSetLayout[2] = shadowDescSetLayout_;
+		rps.descriptorSetLayout[0] = renderer->bindlessDescSetLayout;
+		//rps.descriptorSetLayout[1] = renderer->meshDescriptorSet;
+		rps.descriptorSetLayout[1] = shadowDescSetLayout_;
 		
 		shadowRenderPipeline_ = context->createRenderPipeline(rps);
 
@@ -130,13 +132,40 @@ namespace Gaia {
 				.width = shadowmapResolutions_[k],
 				.height = shadowmapResolutions_[k],
 				});
-			cmdBuffer.cmdBindGraphicsDescriptorSets(0, shadowRenderPipeline_, { renderer_->mvpMatrixDescriptorSetLayout, renderer_->meshDescriptorSet, shadowDescSetLayout_ });
+			cmdBuffer.cmdPushConstants(shadowRenderPipeline_, Stage_Frag | Stage_Vert, renderer_->pushConstants, sizeof(renderer_->pushConstants), 0);
+
+			cmdBuffer.cmdBindGraphicsDescriptorSets(0, shadowRenderPipeline_, {
+				renderer_->bindlessDescSetLayout,
+				//renderer_->mvpMatrixDescriptorSetLayout,
+				//renderer_->meshDescriptorSet,
+				shadowDescSetLayout_,
+				});
 			//draw the batched mesh
-			{
+			/*{
 				cmdBuffer.cmdBindVertexBuffer(0, renderer_->vertexBuffer, 0);
 				cmdBuffer.cmdBindIndexBuffer(renderer_->indexBuffer, IndexFormat_U32, 0);
 
 				cmdBuffer.cmdDrawIndexed(renderer_->numIndicesPerMesh, 1, 0, 0, 0);
+			}*/
+			for (int i = 0; i < renderer_->streamedVertexBuffer.size(); i++)
+			{
+				BufferHandle vertexBufferHandle = renderer_->streamedVertexBuffer[i];
+				BufferHandle indexBufferHandle = renderer_->streamedIndexBuffer[i];
+				//uint32_t totalIndices = renderer_->streamedNumIndices[i];
+				/*if (vertexBufferHandle.isValid() && indexBufferHandle.isValid())
+				{
+					cmdBuffer.cmdBindVertexBuffer(0, vertexBufferHandle, 0);
+					cmdBuffer.cmdBindIndexBuffer(indexBufferHandle, IndexFormat_U32, 0);
+
+					cmdBuffer.cmdDrawIndexed(totalIndices, 1, 0, 0, 0);
+				}*/
+				if (vertexBufferHandle.isValid() && indexBufferHandle.isValid())
+				{
+					cmdBuffer.cmdBindVertexBuffer(0, vertexBufferHandle, 0);
+					cmdBuffer.cmdBindIndexBuffer(indexBufferHandle, IndexFormat_U32, 0);
+
+					cmdBuffer.cmdDrawIndexedIndirect(renderer_->indirectDrawCmdsBuffer[i], 0, renderer_->drawCounts[i], sizeof(IndexedIndirectCommand));
+				}
 			}
 			cmdBuffer.cmdEndRendering();
 			cmdBuffer.cmdTransitionImageLayout(shadowCascadeTextures_[k], ImageLayout_DEPTH_READ_ONLY_OPTIMAL);

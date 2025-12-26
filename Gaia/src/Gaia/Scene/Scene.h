@@ -47,17 +47,20 @@ namespace Gaia
 			other.sceneDesc_ = {};
 			return *this;
 		}
+		void Load();
 		Scene(const SceneDescriptor& desc);
 		~Scene();
 		static std::shared_ptr<Scene> create(const SceneDescriptor& desc);
 		inline EditorCamera& getMainCamera() const { return *mainCamera_; }
-		inline std::vector<Hierarchy>& getHirarchy() { return mesh_->m_hierarchy; }
-		inline std::vector<glm::mat4>& getGlobalTransforms() { return mesh_->globalTransforms; }
-		inline std::vector<glm::mat4>& getLocalTransforms() { return mesh_->localTransforms; }
+		inline std::vector<Transform>& getTransform() { return mesh_->m_transforms; }
+
+		//inline std::vector<Hierarchy>& getHirarchy() { return mesh_->m_hierarchy; }
+		//inline std::vector<glm::mat4>& getGlobalTransforms() { return mesh_->globalTransforms; }
+		//inline std::vector<glm::mat4>& getLocalTransforms() { return mesh_->localTransforms; }
 		inline std::vector<std::string>& getNodeNames() { return mesh_->m_nodeNames; }
 		inline std::unordered_map<int,SubMesh>& getMeshes() { return mesh_->m_subMeshes; }
 		inline std::vector<Material>& getMaterials() { return mesh_->pbrMaterials; }
-		inline std::vector<Texture>& getTextures() { return mesh_->gltfTextures; }
+		//inline std::vector<Texture>& getTextures() { return mesh_->gltfTextures; }
 
 		glm::mat4 getLocalTransform(int nodeHierarchyIndex);
 		void setTransform(int nodeHierarchyIndex, glm::mat4& newTransform);
@@ -79,10 +82,10 @@ namespace Gaia
 		inline SceneBounds getSceneBounds() { return mesh_->sceneBounds_; }
 	public:
 		LightParameters lightParameter{};
+		std::unique_ptr<LoadMesh> mesh_;
 		glm::vec3 LightPosition{ 0.0 , 0.0, 0.0};
 	private:
 		std::unique_ptr<EditorCamera> mainCamera_;
-		std::unique_ptr<LoadMesh> mesh_;
 		SceneDescriptor sceneDesc_;
 		bool isTransformUpdated_ = false;
 	};

@@ -92,7 +92,11 @@ namespace Gaia
 		{
 			Gaia::destroy(context_, handle_);
 		}
+		void FreeGPUResource()
+		{
+			Gaia::destroy(context_, handle_);
 
+		}
 		Holder& operator=(const Holder&) = delete;
 		Holder& operator=(Holder&& other)
 		{
@@ -230,8 +234,10 @@ namespace Gaia
 		Format_RGB_SI32,
 
 		Format_RGBA_UN8, //RGBA channel. 8 bit integer per channel. [0, 255] converted to/from float [0, 1] in shader.
+		Format_RGBA_UN16,
 		Format_RGBA_SRGB8,
 		Format_RGBA_UI8, //RGBA channel. 8 bit integer per channel. Unsigned in shader.
+		Format_RGBA_UI16,
 		Format_RGBA_UI32,
 		Format_RGBA_SI8,
 		Format_RGBA_SN8,
@@ -576,13 +582,13 @@ namespace Gaia
 	enum ShaderStage : uint32_t
 	{
 		Stage_None = 0,
-		Stage_Vert = 1<<0,
-		Stage_Tesc = 1<<2,
-		Stage_Tese = 1<<3,
-		Stage_Geo = 1<<4,
-		Stage_Frag = 1<<5,
-		Stage_Com = 1<<6,
-		Stage_Mesh = 1<<7,
+		Stage_Vert = 1 << 0,
+		Stage_Tesc = 1 << 2,
+		Stage_Tese = 1 << 3,
+		Stage_Geo = 1 << 4,
+		Stage_Frag = 1 << 5,
+		Stage_Com = 1 << 6,
+		Stage_Mesh = 1 << 7,
 
 		// ray tracing
 		Stage_RayGen = 1 << 8,
@@ -591,6 +597,7 @@ namespace Gaia
 		Stage_ClosestHit = 1 << 11,
 		Stage_Intersection = 1 << 12,
 		Stage_Callable = 1 << 13,
+		Stage_All = ~0,
 	};
 
 	struct ShaderModuleDesc
@@ -771,8 +778,11 @@ namespace Gaia
 
 		virtual void cmdBindRayTracingPipeline(RayTracingPipelineHandle handle) = 0;
 		virtual void cmdTraceRays(uint32_t width, uint32_t height, uint32_t depth, RayTracingPipelineHandle handle) = 0;
+		virtual void cmdUpdateTLAS(AccelStructHandle accelHandle, BufferHandle instancesBufferHandle) = 0;
 
 		virtual void cmdTransitionImageLayout(TextureHandle image, ImageLayout newLayout) = 0;
+		virtual void cmdTransitionImageLayoutTransferQueue(TextureHandle image, ImageLayout newLayout) = 0;
+
 		virtual void cmdBindGraphicsPipeline(RenderPipelineHandle renderPipeline) = 0;
 		virtual void cmdBeginRendering(TextureHandle colorAttachmentHandle, TextureHandle depthTextureHandle, ClearValue* clearValue) = 0;
 		virtual void cmdBeginRendering(const std::vector<TextureHandle>& colorAttachmentHandles, TextureHandle depthTextureHandle, ClearValue* clearValue) = 0;
@@ -797,6 +807,7 @@ namespace Gaia
 
 		virtual void cmdDraw(uint32_t vertexCount, uint32_t instanceCount, uint32_t firstVertex, uint32_t firstInstance) = 0;
 		virtual void cmdDrawIndexed(uint32_t indexCount, uint32_t instanceCount, uint32_t firstIndex,uint32_t vertexOffset, uint32_t firstInstance) = 0;
+		virtual void cmdDrawIndexedIndirect(BufferHandle indirectCmdBuffer, int offset, uint32_t drawCount, uint32_t stride) = 0;
 
 		virtual void cmdBindComputePipeline(ComputePipelineHandle handle) = 0;
 		virtual void cmdDispatch(uint32_t workGroupSizeX, uint32_t workGroupSizeY, uint32_t workGroupSizeZ) = 0;
@@ -824,11 +835,20 @@ namespace Gaia
 		virtual Holder<RenderPipelineHandle> createRenderPipeline(RenderPipelineDesc& desc) = 0;
 		virtual Holder<ShaderModuleHandle> createShaderModule(ShaderModuleDesc& desc) = 0;
 		virtual Holder<DescriptorSetLayoutHandle> createDescriptorSetLayout(std::vector<DescriptorSetLayoutDesc>& desc) = 0;
+		virtual Holder<DescriptorSetLayoutHandle> createBindlessDescriptorSetLayout() = 0;
 		virtual Holder<SamplerHandle> createSampler(SamplerStateDesc& desc) = 0;
 		virtual Holder<AccelStructHandle> createAccelerationStructure(AccelStructDesc& desc) = 0;
 		virtual Holder<RayTracingPipelineHandle> createRayTracingPipeline(const RayTracingPipelineDesc& desc) = 0;
 		virtual Holder<ComputePipelineHandle> createComputePipeline(const ComputePipelineDesc& desc) = 0;
 
+		/// <summary>
+		/// Updates the bindless descriptor resource - Texture
+		/// </summary>
+		virtual void updateDescriptorTexture(DescriptorSetLayoutHandle descHandle, TextureHandle textureHandle, SamplerHandle samplerHandle) = 0;
+		/// <summary>
+		/// Updates the bindless descriptor resource - Buffer
+		/// </summary>
+		virtual void updateDescriptorBuffer(DescriptorSetLayoutHandle descHandle, BufferHandle bufferHandle) = 0;
 		virtual void destroy(BufferHandle handle) = 0;
 		virtual void destroy(TextureHandle handle) = 0;
 		virtual void destroy(RenderPipelineHandle handle) = 0;

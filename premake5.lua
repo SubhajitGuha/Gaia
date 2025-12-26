@@ -24,10 +24,11 @@ IncludeDir["json"]="Gaia/vendor/jsoncpp"
 IncludeDir["assimp"]="Gaia/vendor/assimp/include"
 IncludeDir["Physx"]="Gaia/vendor/physx_x64-windows/include"
 -- IncludeDir["yaml_cpp"] = "Gaia/vendor/yaml_cpp/include"
-IncludeDir["oidn"] = "Gaia/vendor/oidn/include"
+IncludeDir["TaskScheduler"] = "Gaia/vendor/enkiTS"
 
 include "Gaia/vendor/GLFW"
 include "Gaia/vendor/imgui"
+include "Gaia/vendor/enkiTS"
 -- include "Gaia/vendor/yaml_cpp"
 
 project "Gaia"
@@ -65,8 +66,6 @@ project "Gaia"
 		"%{IncludeDir.Physx}/**.h",
 		"%{IncludeDir.Physx}/**.hpp",
 		"%{IncludeDir.Physx}/**.cpp",
-		"%{IncludeDir.oidn}/**.h",
-		"%{IncludeDir.oidn}/**.hpp",
 	}
 
 	includedirs
@@ -84,7 +83,7 @@ project "Gaia"
 		"%{IncludeDir.assimp}",
 		"%{IncludeDir.Physx}",
 		-- "%{IncludeDir.yaml_cpp}",
-		"%{IncludeDir.oidn}",
+		"%{IncludeDir.TaskScheduler}",
 	}
 
 	libdirs{
@@ -114,6 +113,7 @@ project "Gaia"
 
 		"GLFW",
 		"imgui",
+		"enkiTS",
 		-- "yaml_cpp",
 		"opengl32.lib",
 		"Normaliz.lib",
@@ -137,9 +137,6 @@ project "Gaia"
 		"Gaia/vendor/physx_x64-windows/lib/PhysXVehicle_static_64.lib",
 		"Gaia/vendor/physx_x64-windows/lib/SceneQuery_static_64.lib",
 		"Gaia/vendor/physx_x64-windows/lib/SimulationController_static_64.lib",
-		"Gaia/vendor/oidn/lib/OpenImageDenoise.lib",
-		"Gaia/vendor/oidn/lib/OpenImageDenoise_core.lib",
-
 	}
 
 	filter "system:windows"
@@ -201,6 +198,7 @@ project "Gaia_Editor"
 		"%{IncludeDir.curl}",
 		"%{IncludeDir.json}",
 		"Gaia/src",
+		"%{IncludeDir.TaskScheduler}",
 		"%{IncludeDir.Physx}",
 		-- "%{IncludeDir.yaml_cpp}"
 	}

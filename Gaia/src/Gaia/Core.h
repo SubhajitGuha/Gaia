@@ -1,6 +1,6 @@
+#pragma once
 #include <memory>
 #include "Log.h"
-#pragma once
 #ifdef GAIA_PLATFORM_WINDOWS
 #ifdef GAIA_DYNAMIC_LINK
 #ifdef GAIA_BUILD_DLL
@@ -33,6 +33,8 @@
 #endif
 #define BIT(x) (1<<x)
 #define GAMMA 2.2
+
+static int DEFAULT_WHITE_TEXTURE_HANDLE = -1;
 
 //engine texture slots
 #define ALBEDO_SLOT 1

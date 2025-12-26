@@ -11,6 +11,9 @@
 #include "glm/glm.hpp"
 #include "Gaia/TimeSteps.h"
 #include "Gaia/Renderer/GaiaRenderer.h"
+#include "Gaia/Scene/Scene.h"
+#include "TaskScheduler.h"
+#include "Gaia/Renderer/Renderer.h"
 
 namespace Gaia {
 	//class Renderer;
@@ -35,6 +38,9 @@ namespace Gaia {
 		inline ImGuiLayer* GetImGuiLayer() { return m_ImGuiLayer; }
 		void setImGuiRenderingContext(IContext& context, TextureHandle renderTexture); 
 	public:
+		enki::TaskScheduler taskScheduler;
+		ref<Renderer> renderer_;
+		ref<Scene> scene_;
 		static TimeStep deltaTime;
 		static uint32_t frameNum;
 		glm::vec3 v3;

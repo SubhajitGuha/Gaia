@@ -203,9 +203,11 @@ namespace Gaia {
 
 		uint32_t graphicsQueueFamilyIndex = INVALID;
 		uint32_t computeQueueFamilyIndex = INVALID;
+		uint32_t transferQueueFamilyIndex = INVALID;
 
 		VkQueue graphicsQueue = VK_NULL_HANDLE;
 		VkQueue computeQueue = VK_NULL_HANDLE;
+		VkQueue transferQueue = VK_NULL_HANDLE;
 	};
 
 	class VulkanSwapchain final
@@ -267,7 +269,7 @@ namespace Gaia {
 	class VulkanImmediateCommands final
 	{
 	public:
-		static const uint32_t maxCommandBuffers = 64;
+		static const uint32_t maxCommandBuffers = 4;
 		VulkanImmediateCommands(VkDevice device, uint32_t queueFamilyIndex, const char* debugName = nullptr);
 		~VulkanImmediateCommands();
 		VulkanImmediateCommands(const VulkanImmediateCommands&) = delete;
@@ -375,12 +377,21 @@ namespace Gaia {
 		explicit VulkanCommandBuffer(VulkanContext* ctx);
 		~VulkanCommandBuffer() override;
 
+		static std::unique_ptr<VulkanCommandBuffer> CreateCommandBuffer(VulkanContext* ctx, VulkanImmediateCommands* immediateCmd)
+		{
+			std::unique_ptr<VulkanCommandBuffer> vkcmd = std::make_unique<VulkanCommandBuffer>();
+			vkcmd->ctx_ = ctx;
+			vkcmd->commandBufferWraper_ = &immediateCmd->acquire();
+			return std::move(vkcmd);
+		}
 		void copyBuffer(BufferHandle bufferHandle, void* data, size_t sizeInBytes, uint32_t offset = 0) override;
 
 		void cmdBindRayTracingPipeline(RayTracingPipelineHandle handle);
 		void cmdTraceRays(uint32_t width, uint32_t height, uint32_t depth, RayTracingPipelineHandle handle);
+		void cmdUpdateTLAS(AccelStructHandle accelHandle, BufferHandle instancesBufferHandle) override;
 
 		void cmdTransitionImageLayout(TextureHandle image, ImageLayout newLayout) override;
+		void cmdTransitionImageLayoutTransferQueue(TextureHandle image, ImageLayout newLayout) override;
 		void cmdBindGraphicsPipeline(RenderPipelineHandle renderPipeline) override;
 		void cmdBeginRendering(TextureHandle colorAttachmentHandle, TextureHandle depthTextureHandle, ClearValue* clearValue) override;
 		void cmdBeginRendering(const std::vector<TextureHandle>& colorAttachmentHandles, TextureHandle depthTextureHandle, ClearValue* clearValue) override;
@@ -405,6 +416,7 @@ namespace Gaia {
 
 		void cmdDraw(uint32_t vertexCount, uint32_t instanceCount, uint32_t firstVertex, uint32_t firstInstance) override;
 		void cmdDrawIndexed(uint32_t indexCount, uint32_t instanceCount, uint32_t firstIndex, uint32_t vertexOffset, uint32_t firstInstance) override;
+		void cmdDrawIndexedIndirect(BufferHandle indirectCmdBuffer, int offset, uint32_t drawCount, uint32_t stride);
 
 		void cmdBindComputePipeline(ComputePipelineHandle handle) override;
 		void cmdDispatch(uint32_t workGroupSizeX, uint32_t workGroupSizeY, uint32_t workGroupSizeZ) override;
@@ -412,6 +424,10 @@ namespace Gaia {
 		void cmdBlitImage(TextureHandle srcImage, TextureHandle dstImage) override;
 		VkCommandBuffer getVkCommandBuffer() {
 			return commandBufferWraper_->cmdBuffer_;
+		}
+		const VulkanImmediateCommands::CommandBufferWrapper* getCommandBufferWrapper()
+		{
+			return commandBufferWraper_;
 		}
 		operator VkCommandBuffer () const {
 			if (commandBufferWraper_ == nullptr)
@@ -448,10 +464,20 @@ namespace Gaia {
 		Holder<RenderPipelineHandle> createRenderPipeline(RenderPipelineDesc& desc) override;
 		Holder<ShaderModuleHandle> createShaderModule(ShaderModuleDesc& desc) override;
 		Holder<DescriptorSetLayoutHandle> createDescriptorSetLayout(std::vector<DescriptorSetLayoutDesc>& desc) override;
+		Holder<DescriptorSetLayoutHandle> createBindlessDescriptorSetLayout() override;
 		Holder<SamplerHandle> createSampler(SamplerStateDesc& desc);
 		Holder<AccelStructHandle> createAccelerationStructure(AccelStructDesc& desc);
 		Holder<RayTracingPipelineHandle> createRayTracingPipeline(const RayTracingPipelineDesc& desc);
 		Holder<ComputePipelineHandle> createComputePipeline(const ComputePipelineDesc& desc);
+
+		/// <summary>
+		/// Updates the bindless descriptor resource - texture
+		/// </summary>
+		void updateDescriptorTexture(DescriptorSetLayoutHandle descHandle, TextureHandle textureHandle, SamplerHandle samplerHandle) override;
+		/// <summary>
+		/// Updates the bindless descriptor resource - buffer
+		/// </summary>
+		void updateDescriptorBuffer(DescriptorSetLayoutHandle descHandle, BufferHandle bufferHandle) override;
 
 		void destroy(BufferHandle handle) override;
 		void destroy(TextureHandle handle) override;
@@ -510,6 +536,7 @@ namespace Gaia {
 
 
 	private:
+		static const int MAX_DESCRIPTOR_COUNT = 100000;
 		int window_width = 0, window_height = 0;
 		VkInstance vkInstance_ = VK_NULL_HANDLE;
 		VkSurfaceKHR vkSurface_ = VK_NULL_HANDLE;
@@ -569,7 +596,11 @@ namespace Gaia {
 	inline VkShaderStageFlags getVkShaderStageFromShaderStage(uint32_t stage)
 	{
 		uint32_t flag = 0u;
-		
+		if ((stage & Stage_All) == Stage_All)
+		{
+			flag = VK_SHADER_STAGE_ALL;
+			return flag;
+		}
 		if(stage & Stage_Vert)
 			flag |= VK_SHADER_STAGE_VERTEX_BIT;
 		if(stage & Stage_Tesc)

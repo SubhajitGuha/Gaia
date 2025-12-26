@@ -23,6 +23,8 @@ namespace Gaia
 		inline DescriptorSetLayoutHandle getDDGIParametersDSL() { return ddgiParametersDSL; }
 		inline TextureHandle getProbeIrradianceImage() { return probeIrradianceImage; };
 		inline TextureHandle getProbeDepthImage() { return probeDepthImage; };
+		void updateTextures();
+		void updateBuffers(Scene& scene);
 
 	private:
 		struct ProbeBounds
@@ -114,9 +116,6 @@ namespace Gaia
 		void createTextures();
 		void createBuffers();
 		void createPipelines();
-
-		void updateTextures();
-		void updateBuffers();
 
 		void rayTrace();
 		void updateProbes();

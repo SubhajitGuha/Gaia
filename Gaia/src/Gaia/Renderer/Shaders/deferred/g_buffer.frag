@@ -18,31 +18,27 @@ struct Material
 	float normalStrength;
 
 	int baseColorTexture;
-	int metallicRoughnessTexture;
+	int metallicTexture;
+	int roughnessTexture;
 	int normalTexture;
+
+	int pad1;
 };
 
-layout(set = 0, binding = 0) uniform Camera
+layout( push_constant ) uniform BufferIndices
 {
-    mat4 view;
-    mat4 projection;
-	vec3 viewDir;
-	vec3 camPos;
-} cameraBuffer;
+	uint matBufferIndex;
+	uint transformBufferIndex;
+	uint mvpBufferIndex;
+	uint lightParamBufferIndex;
+} bufferIndices_;
 
-layout(set = 0, binding = 2) uniform LightParameters
-{
-	vec3 color;
-	float intensity;
-	vec3 direction;
-} lightParameters;
-
-layout(set = 1, binding = 0) readonly buffer materialLayout
+layout(set = 0, binding = 1)readonly buffer materialLayout
 {
 	Material materials[];
-} materialBuffer;
+} materialBuffer[];
 
-layout(set = 1, binding = 1) uniform sampler2D textures[];
+layout(set = 0, binding = 3) uniform sampler2D textures[];
 
 
 //output write
@@ -52,17 +48,20 @@ layout (location = 2) out vec4 outNormal;
 
 void main() 
 {
-	Material mat = materialBuffer.materials[materialId];
+	Material mat = materialBuffer[bufferIndices_.matBufferIndex].materials[materialId];
 	vec4 albedo = mat.baseColorTexture!=-1? texture(textures[mat.baseColorTexture], texCoord): vec4(mat.baseColorFactor);
 	if (albedo.a < 0.5)
 	{
 		discard;
 	}
-	vec4 matRoughness = mat.metallicRoughnessTexture!=-1?texture(textures[mat.metallicRoughnessTexture], texCoord):vec4(1.0);
-	float roughness = matRoughness.g * mat.roughnessFactor;
-	float metallic = matRoughness.b * mat.metallicFactor;
+	vec4 metallicTex = mat.metallicTexture!=-1?texture(textures[mat.metallicTexture], texCoord):vec4(1.0);
+	vec4 roughnessTex = mat.roughnessTexture!=-1?texture(textures[mat.roughnessTexture], texCoord):vec4(1.0);
+	
+	float roughness = metallicTex.r * mat.roughnessFactor;
+	float metallic = roughnessTex.r * mat.metallicFactor;
+	vec4 normalTex =  mat.normalTexture!=-1?texture(textures[mat.normalTexture], texCoord):vec4(1.0);
 
-	outAlbedo = vec4(albedo.rgb,1.0);
-	outMetallicRoughness = vec4(metallic, roughness, 0.0,1.0);
-	outNormal = vec4(vertexNormal,1.0);
+	outAlbedo = albedo;
+	outMetallicRoughness = vec4(0.0,roughness,metallic,1.0);
+	outNormal = vec4(vertexNormal,1.0); //todo normal mapping
 }

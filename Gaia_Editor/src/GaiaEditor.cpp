@@ -11,18 +11,13 @@
 GaiaEditor::GaiaEditor()
 {
 	Window& window = Application::Get().GetWindow();
-	scene_ = Gaia::Scene::create(SceneDescriptor{
-		.meshPath = "C:/Users/Subhajit/OneDrive/Documents/sponza.gltf",
-		.windowWidth = window.GetWidth(),
-		.windowHeight = window.GetHeight() 
-		});
-	renderer_ = Gaia::Renderer::create(window.GetNativeWindow(), *scene_);
-
 	//init
-	nodeSelection.resize(scene_->getHirarchy().size(), false);
+	nodeSelection.resize(Application::Get().scene_->getTransform().size(), false);
+
+	Application& app = Application::Get();
 
 	//imp set imgui rendering context.
-	Application::Get().setImGuiRenderingContext(*renderer_->getContext(), renderer_->getRenderTarget());
+	app.setImGuiRenderingContext(*app.renderer_->getContext(), app.renderer_->getRenderTarget());
 }
 
 void GaiaEditor::OnAttach()
@@ -35,28 +30,28 @@ void GaiaEditor::OnDetach()
 
 void GaiaEditor::OnUpdate(float deltatime)
 {
-	scene_->update(deltatime);
+	/*scene_->update(deltatime);
 	renderer_->update(*scene_);
 
-	renderer_->render(*scene_);
+	renderer_->render(*scene_);*/
 }
 
 void GaiaEditor::OnImGuiRender()
 {
 	//std::fill(nodeSelection.begin(), nodeSelection.end(), false);
-
+	Application& app = Application::Get();
 	ImGui::Begin("Light");
-	if (ImGui::DragFloat3("Light Direction", &scene_->lightParameter.direction.x, 0.1))
+	if (ImGui::DragFloat3("Light Direction", &app.scene_->lightParameter.direction.x, 0.1))
 	{
 		Renderer::isFirstFrame = true;
 	}
-	ImGui::DragFloat3("Light Position", &scene_->LightPosition.x, 0.1);
+	ImGui::DragFloat3("Light Position", &app.scene_->LightPosition.x, 0.1);
 
-	if (ImGui::ColorEdit3("Light Color", &scene_->lightParameter.color.x))
+	if (ImGui::ColorEdit3("Light Color", &app.scene_->lightParameter.color.x))
 	{
 		Renderer::isFirstFrame = true;
 	}
-	if (ImGui::DragFloat("Light Intensity", &scene_->lightParameter.intensity, 0.1))
+	if (ImGui::DragFloat("Light Intensity", &app.scene_->lightParameter.intensity, 0.1))
 	{
 		Renderer::isFirstFrame = true;
 	}
@@ -85,10 +80,12 @@ void decomposeMatrix(glm::mat4& matrix, glm::vec3& translation, glm::vec3& rotat
 	rotation = glm::eulerAngles(orient);
 }
 
-void GaiaEditor::traverseHierarchy(int index, std::vector<Hierarchy>& sceneHierarchy, std::vector<std::string>& nodeNames)
+void GaiaEditor::traverseHierarchy(int index, std::vector<Transform>& sceneHierarchy, std::vector<std::string>& nodeNames)
 {
 	if (index == -1)
 		return;
+
+	Application& app = Application::Get();
 
 	bool node_open;
 	ImGuiTreeNodeFlags selectFlag = nodeSelection[index] ? ImGuiTreeNodeFlags_Selected : ImGuiTreeNodeFlags_None;
@@ -102,7 +99,7 @@ void GaiaEditor::traverseHierarchy(int index, std::vector<Hierarchy>& sceneHiera
 		if (currentSelectedNode != -1)
 			nodeSelection[currentSelectedNode] = false; //make the previously selected node false
 		nodeSelection[index] = true;
-		glm::mat4 transform = scene_->getLocalTransform(index);
+		glm::mat4 transform = app.scene_->getLocalTransform(index);
 		decomposeMatrix(transform, nodeTranslation, nodeRotation, nodeScale);
 		currentSelectedNode = index;
 	}
@@ -116,13 +113,16 @@ void GaiaEditor::traverseHierarchy(int index, std::vector<Hierarchy>& sceneHiera
 }
 void GaiaEditor::DrawHierarchy()
 {
-	std::vector<Hierarchy>& sceneHierarchy = scene_->getHirarchy();
-	std::vector<std::string>& nodeNames = scene_->getNodeNames();
+	Application& app = Application::Get();
+
+	std::vector<Transform>& sceneHierarchy = app.scene_->getTransform();
+	std::vector<std::string>& nodeNames = app.scene_->getNodeNames();
 
 	int index = 0;
 	ImGui::Begin("Scene");
 	{
-		traverseHierarchy(index, sceneHierarchy, nodeNames);
+		if(sceneHierarchy.size()>0)
+			traverseHierarchy(index, sceneHierarchy, nodeNames);
 	}
 	ImGui::End();
 }
@@ -189,7 +189,9 @@ bool DrawVec3Control(const std::string& label, glm::vec3& values, float resetVal
 
 void GaiaEditor::DrawNodeProperties()
 {
-	const char* nodeName = currentSelectedNode != -1 ? scene_->getNodeNames()[currentSelectedNode].c_str() : "";
+	Application& app = Application::Get();
+
+	const char* nodeName = currentSelectedNode != -1 ? app.scene_->getNodeNames()[currentSelectedNode].c_str() : "";
 	ImGui::Begin("Node Properties");
 	ImGui::Text(nodeName);
 	bool isOpen = ImGui::TreeNodeEx("TRANSFORM", ImGuiTreeNodeFlags_OpenOnArrow |ImGuiTreeNodeFlags_Framed | ImGuiTreeNodeFlags_DefaultOpen);
@@ -208,7 +210,7 @@ void GaiaEditor::DrawNodeProperties()
 				rotateX * rotateY * rotateZ; // or some other order
 			glm::mat4 transform = glm::translate(glm::mat4(1.0), nodeTranslation) * rotation * glm::scale(glm::mat4(1.0), nodeScale);
 			if(currentSelectedNode != -1)
-				scene_->setTransform(currentSelectedNode, transform);
+				app.scene_->setTransform(currentSelectedNode, transform);
 		}
 		ImGui::TreePop();
 	}

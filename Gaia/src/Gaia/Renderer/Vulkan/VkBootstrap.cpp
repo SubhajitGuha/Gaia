@@ -1669,10 +1669,12 @@ Result<Device> DeviceBuilder::build() const {
     if (physical_device.surface != VK_NULL_HANDLE || physical_device.defer_surface_initialization)
         extensions_to_enable.push_back({ VK_KHR_SWAPCHAIN_EXTENSION_NAME });
 
+    //
+    //VkPhysicalDeviceDescriptorIndexingFeatures indexing_features{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_FEATURES, nullptr };
     //enable acceleration structure
     VkPhysicalDeviceAccelerationStructureFeaturesKHR accelFeature = {};
     accelFeature.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR;
-    accelFeature.pNext =nullptr;
+    accelFeature.pNext = nullptr;
     accelFeature.accelerationStructure = true;
 
     //enable rt-pipeline
@@ -1692,6 +1694,18 @@ Result<Device> DeviceBuilder::build() const {
     VkPhysicalDeviceVulkan12Features vk12_features{};
     vk12_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
     vk12_features.runtimeDescriptorArray = true;
+    vk12_features.drawIndirectCount = true;
+    vk12_features.descriptorIndexing = true;
+    vk12_features.descriptorBindingPartiallyBound = true;
+    vk12_features.descriptorBindingSampledImageUpdateAfterBind = true;
+    vk12_features.descriptorBindingStorageBufferUpdateAfterBind = true;
+    vk12_features.descriptorBindingStorageImageUpdateAfterBind = true;
+    vk12_features.descriptorBindingStorageTexelBufferUpdateAfterBind = true;
+    vk12_features.descriptorBindingUniformBufferUpdateAfterBind = true;
+    vk12_features.descriptorBindingVariableDescriptorCount = true;
+    vk12_features.shaderUniformBufferArrayNonUniformIndexing = true;
+    vk12_features.shaderSampledImageArrayNonUniformIndexing = true;
+    vk12_features.shaderStorageBufferArrayNonUniformIndexing = true;
     vk12_features.pNext = &dynamic_rendering_feature;
     vk12_features.bufferDeviceAddress = true;
 

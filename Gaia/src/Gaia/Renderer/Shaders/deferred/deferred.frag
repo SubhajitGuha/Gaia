@@ -5,6 +5,14 @@
 
 layout(location = 0) in vec2 texCoord;
 
+layout( push_constant ) uniform BufferIndices
+{
+	uint matBufferIndex;
+	uint transformBufferIndex;
+	uint mvpBufferIndex;
+	uint lightParamBufferIndex;
+} bufferIndices_;
+
 struct LightMatrices
 {
 	mat4 lightView;
@@ -19,14 +27,14 @@ layout(set = 0, binding = 0) uniform Camera
     mat4 projection;
 	vec3 viewDir;
 	vec3 camPos;
-} cameraBuffer;
+} cameraBuffer[];
 
-layout(set = 0, binding = 2) uniform LightParameters
+layout(set = 0, binding = 0) uniform LightParameters
 {
 	vec3 color;
 	float intensity;
 	vec3 direction;
-} lightParameters;
+} lightParameters[];
 
 layout(set = 1, binding = 0) uniform LightMatricesLayout
 {
@@ -35,7 +43,13 @@ layout(set = 1, binding = 0) uniform LightMatricesLayout
 
 layout(set = 1, binding = 1) uniform sampler2D shdowTextures[];
 
-
+struct ResourceHandles
+{
+	uint cameraBufferHandle;
+	uint lightParametersBufferHandle;
+	uint lightMatrixBufferHandle;
+	uint shdowTexturesHandle;
+};
 //GBuffers
 layout(set = 2, binding = 0) uniform sampler2D gBufferDepth;
 layout(set = 2, binding = 1) uniform sampler2D gBufferAlbedo;
@@ -44,7 +58,7 @@ layout(set = 2, binding = 3) uniform sampler2D gBufferNormal;
 
 
 //GI output data
-layout(set = 3, binding = 0) uniform sampler2D giImage;
+//layout(set = 3, binding = 0) uniform sampler2D giImage;
 
 
 layout(location = 0) out vec4 color;
@@ -165,7 +179,7 @@ float textureProject(vec2 offset, int cascadeIndex)
 
 float calculateShadow()
 {
-	vec4 vs = cameraBuffer.view * vec4(vertexPosition.xyz, 1.0);
+	vec4 vs = cameraBuffer[bufferIndices_.mvpBufferIndex].view * vec4(vertexPosition.xyz, 1.0);
 
 	float z = vs.z;
 
@@ -202,19 +216,19 @@ float calculateShadow()
 const float GI_INTENSITY = 1.0;
 vec3 indirect_lighting(vec3 view_dir, vec3 N, vec3 P, vec3 kD, vec3 albedo)
 {
-	return GI_INTENSITY * kD * albedo * texture(giImage, texCoord).rgb;
+	return GI_INTENSITY * kD * albedo * vec3(0.2);//texture(giImage, texCoord).rgb;
 }
 
 void main()
 {
-	mat4 view_proj = cameraBuffer.view * cameraBuffer.projection;
+	mat4 view_proj = cameraBuffer[bufferIndices_.mvpBufferIndex].view * cameraBuffer[bufferIndices_.mvpBufferIndex].projection;
 	//reconstruct position from depth;
 	float depth = texture(gBufferDepth, texCoord).r;
 	if(depth == 1.0)
 		discard;
 	vec2 screenPosXY = texCoord * 2.0 - vec2(1.0);
 	vec4 screenSpaceVertPos = vec4(screenPosXY, depth, 1.0);
-	vec4 wsVertexPos = inverse(cameraBuffer.view) * inverse(cameraBuffer.projection) * screenSpaceVertPos;
+	vec4 wsVertexPos = inverse(cameraBuffer[bufferIndices_.mvpBufferIndex].view) * inverse(cameraBuffer[bufferIndices_.mvpBufferIndex].projection) * screenSpaceVertPos;
 	//undo projection
 	wsVertexPos /= wsVertexPos.w;
 
@@ -229,8 +243,8 @@ void main()
 
 	vec4 albedo = texture(gBufferAlbedo, texCoord);
 
-	vec3 DirectionalLight_Direction = normalize(-lightParameters.direction );//for directional light as it has no concept of position
-	vec3 EyeDirection = normalize( cameraBuffer.camPos - wsVertexPos.xyz);
+	vec3 DirectionalLight_Direction = normalize(-lightParameters[bufferIndices_.lightParamBufferIndex].direction );//for directional light as it has no concept of position
+	vec3 EyeDirection = normalize( cameraBuffer[bufferIndices_.mvpBufferIndex].camPos - wsVertexPos.xyz);
 
 	//diffuse_environment reflections
 	vec3 Light_dir_i = reflect(-EyeDirection,N);
@@ -245,14 +259,14 @@ void main()
 	ks = Fresnel(vdoth);
 	kd = vec3(1.0) - ks;
 	kd *= (1.0 - metallic);
-	PBR_Color += ( (kd * DiffuseBRDF(albedo.rgb, EyeDirection, DirectionalLight_Direction)) + SpecularBRDF(DirectionalLight_Direction , EyeDirection , vertexNormal) ) * (shadow * lightParameters.color * lightParameters.intensity) * max(dot(vertexNormal,DirectionalLight_Direction), 0.001) ; //for directional light (no attenuation)
+	PBR_Color += ( (kd * DiffuseBRDF(albedo.rgb, EyeDirection, DirectionalLight_Direction)) + SpecularBRDF(DirectionalLight_Direction , EyeDirection , vertexNormal) ) * (shadow * lightParameters[bufferIndices_.lightParamBufferIndex].color * lightParameters[bufferIndices_.lightParamBufferIndex].intensity) * max(dot(vertexNormal,DirectionalLight_Direction), 0.001) ; //for directional light (no attenuation)
 	
 	bool front_facing = dot(vertexNormal, EyeDirection) >= 0.0;
 	vec3 ffnormal = front_facing? vertexNormal : -vertexNormal;
 	
-	vec3 GI = indirect_lighting(EyeDirection, ffnormal, vertexPosition.xyz, kd, albedo.rgb);
+	//vec3 GI = indirect_lighting(EyeDirection, ffnormal, vertexPosition.xyz, kd, albedo.rgb);
 
-	PBR_Color += GI.rgb;
+	//PBR_Color += GI.rgb;
 	//PBR_Color = pow(PBR_Color, vec3(1.0/2.2));
 	PBR_Color = ACESFilm(PBR_Color);
 

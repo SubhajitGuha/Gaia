@@ -79,7 +79,7 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <WarningLevel>Level3</WarningLevel>
       <PreprocessorDefinitions>GAIA_PLATFORM_WINDOWS;GAIA_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\Gaia\vendor\spdlog\include;..\Gaia\vendor\imgui;..\Gaia\vendor\glm;..\Gaia\vendor\entt;..\Gaia\vendor\Curl\include;..\Gaia\vendor\jsoncpp;..\Gaia\src;..\Gaia\vendor\physx_x64-windows\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\Gaia\vendor\spdlog\include;..\Gaia\vendor\imgui;..\Gaia\vendor\glm;..\Gaia\vendor\entt;..\Gaia\vendor\Curl\include;..\Gaia\vendor\jsoncpp;..\Gaia\src;..\Gaia\vendor\enkiTS;..\Gaia\vendor\physx_x64-windows\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <DebugInformationFormat>EditAndContinue</DebugInformationFormat>
       <Optimization>Disabled</Optimization>
       <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
@@ -95,7 +95,7 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <WarningLevel>Level3</WarningLevel>
       <PreprocessorDefinitions>GAIA_PLATFORM_WINDOWS;GAIA_RELEASE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\Gaia\vendor\spdlog\include;..\Gaia\vendor\imgui;..\Gaia\vendor\glm;..\Gaia\vendor\entt;..\Gaia\vendor\Curl\include;..\Gaia\vendor\jsoncpp;..\Gaia\src;..\Gaia\vendor\physx_x64-windows\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\Gaia\vendor\spdlog\include;..\Gaia\vendor\imgui;..\Gaia\vendor\glm;..\Gaia\vendor\entt;..\Gaia\vendor\Curl\include;..\Gaia\vendor\jsoncpp;..\Gaia\src;..\Gaia\vendor\enkiTS;..\Gaia\vendor\physx_x64-windows\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <Optimization>Full</Optimization>
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
@@ -115,7 +115,7 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <WarningLevel>Level3</WarningLevel>
       <PreprocessorDefinitions>GAIA_PLATFORM_WINDOWS;GAIA_DIST;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\Gaia\vendor\spdlog\include;..\Gaia\vendor\imgui;..\Gaia\vendor\glm;..\Gaia\vendor\entt;..\Gaia\vendor\Curl\include;..\Gaia\vendor\jsoncpp;..\Gaia\src;..\Gaia\vendor\physx_x64-windows\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\Gaia\vendor\spdlog\include;..\Gaia\vendor\imgui;..\Gaia\vendor\glm;..\Gaia\vendor\entt;..\Gaia\vendor\Curl\include;..\Gaia\vendor\jsoncpp;..\Gaia\src;..\Gaia\vendor\enkiTS;..\Gaia\vendor\physx_x64-windows\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <Optimization>Full</Optimization>
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>

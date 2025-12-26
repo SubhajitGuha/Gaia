@@ -7,6 +7,54 @@ namespace Gaia
 	class Scene;
 	class Shadows;
 	class DDGI;
+	class VulkanCommandBuffer;
+	class VulkanImmediateCommands;
+
+	struct IndexedIndirectCommand {
+		uint32_t    indexCount;
+		uint32_t    instanceCount;
+		uint32_t    firstIndex;
+		int32_t     vertexOffset;
+		uint32_t    firstInstance;
+	};
+	struct AsyncSceneData
+	{
+		//per mesh gpu resource
+		struct GpuResources
+		{
+			Holder<BufferHandle> vertexBuffer;
+			Holder<BufferHandle> indexBuffer;
+			Holder<BufferHandle> transform;
+			Holder<BufferHandle> material;
+			Holder<BufferHandle> indirectCommandsBuffer;
+			int numCommands = -1;
+			GpuResources() = delete;
+			GpuResources(IContext* context,BufferDesc& vertexBufferDesc, BufferDesc& indexBufferDesc,
+				BufferDesc& indirectBufferDesc, BufferDesc& materialBufferDesc, BufferDesc& transformBufferDesc, int numCommands)
+			{
+				vertexBuffer = context->createBuffer(vertexBufferDesc);
+				indexBuffer = context->createBuffer(indexBufferDesc);
+				indirectCommandsBuffer = context->createBuffer(indirectBufferDesc);
+				material = context->createBuffer(materialBufferDesc);
+				transform = context->createBuffer(transformBufferDesc);
+				this->numCommands = numCommands;
+			}
+		};
+		std::mutex ResourceLoaderMutex;
+	public:
+		std::unique_ptr<GpuResources> resources = nullptr;
+		//std::vector<ref<Texture>&> textures;
+		VulkanImmediateCommands* immediateCmds;
+		IContext* context = nullptr;
+		std::queue<char*> m_MeshPaths;
+
+		AsyncSceneData(std::unique_ptr<IContext>& context);
+		~AsyncSceneData();
+
+		void update();
+		
+	};
+
 	struct MVPMatrices
 	{
 		glm::mat4 view = glm::mat4(1.0);
@@ -45,6 +93,7 @@ namespace Gaia
 		~Renderer();
 	public:
 		static bool isFirstFrame;
+		std::shared_ptr<AsyncSceneData> asyncSceneData = nullptr;
 	private:
 		std::unique_ptr<IContext> renderContext_;
 		uint32_t numIndicesPerMesh;
@@ -60,7 +109,7 @@ namespace Gaia
 		//deferred pipeline that shades the pixels
 		Holder<RenderPipelineHandle> renderPipelineDeferred;
 		//Gi pass render pipeline
-		Holder<RenderPipelineHandle> renderPipelineGI;
+		//Holder<RenderPipelineHandle> renderPipelineGI;
 
 
 		Holder<RayTracingPipelineHandle> rtPipeline;
@@ -91,6 +140,14 @@ namespace Gaia
 		Holder<BufferHandle> indexBuffer;
 		Holder<BufferHandle> indexBufferRT; //need a seperate index buffer with out the offset applied for ray tracing
 
+		std::vector<Holder<BufferHandle>> streamedVertexBuffer; //ordered by sub mesh
+		std::vector<Holder<BufferHandle>> streamedIndexBuffer;
+		std::vector<Holder<BufferHandle>> streamedMaterialsBuffer;
+		std::vector<Holder<BufferHandle>> streamedTransformBuffer;
+		std::vector<Holder<BufferHandle>> indirectDrawCmdsBuffer;
+		std::vector<uint32_t> drawCounts;
+		std::vector<Texture> meshTextures;
+
 		//gbuffer data.
 		Holder<TextureHandle> depthAttachment;
 		Holder<TextureHandle> gBufferAlbedo;
@@ -105,15 +162,18 @@ namespace Gaia
 		Holder<SamplerHandle> imageSampler;
 		Holder<SamplerHandle> shadowImageSampler;
 
+		int pushConstants[4];
 
 		Holder<DescriptorSetLayoutHandle> mvpMatrixDescriptorSetLayout;
 		Holder<DescriptorSetLayoutHandle> meshDescriptorSet;
-		Holder<DescriptorSetLayoutHandle> shadowDescSetLayout;
 		Holder<DescriptorSetLayoutHandle> accelStructureDescSetLayout;
 		Holder<DescriptorSetLayoutHandle> geometryBufferAddressDescSetLayout;
 		Holder<DescriptorSetLayoutHandle> rayTraceImageDescSetLayout;
-		Holder<DescriptorSetLayoutHandle> gBufferDescSetLayout;
 		Holder<DescriptorSetLayoutHandle> giOutputDescSetLayout;
+
+		Holder<DescriptorSetLayoutHandle> bindlessDescSetLayout;
+		Holder<DescriptorSetLayoutHandle> shadowDescSetLayout;
+		Holder<DescriptorSetLayoutHandle> gBufferDescSetLayout;
 
 		MVPMatrices mvpData = {};
 

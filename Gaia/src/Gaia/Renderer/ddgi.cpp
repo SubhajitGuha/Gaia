@@ -84,41 +84,7 @@ namespace Gaia
 	}
 	void DDGI::update(Scene& scene)
 	{
-		//if (scene.isTransformUpdated())
-		//{
-		//	bounds.min = scene.getSceneBounds().min;
-		//	bounds.max = scene.getSceneBounds().max;
-
-		//	auto dimension = renderer->getContext()->getWindowSize();
-		//	width = dimension.first;
-		//	height = dimension.second;
-
-		//	glm::vec3 extent = (bounds.max - bounds.min);
-		//	if (extent.x > MAX_PROBES_PER_AXIS.x)
-		//	{
-		//		probeData.probeDistance.x = extent.x / MAX_PROBES_PER_AXIS.x;
-		//	}
-		//	if (extent.y > MAX_PROBES_PER_AXIS.y)
-		//	{
-		//		probeData.probeDistance.y = extent.y / MAX_PROBES_PER_AXIS.y;
-		//	}
-		//	if (extent.z > MAX_PROBES_PER_AXIS.z)
-		//	{
-		//		probeData.probeDistance.z = extent.z / MAX_PROBES_PER_AXIS.z;
-		//	}
-		//	// Compute the number of probes along each axis.
-		//	// Add 2 more probes to fully cover scene.
-		//	probeData.probeCounts = glm::ivec3(extent / probeData.probeDistance) + glm::ivec3(2);
-		//	probeData.gridStartPosition = bounds.min;
-		//	probeData.maxDistance = probeData.probeDistance.x * 1.5f;
-
-		//	randomGenerator = std::mt19937(randomDevice());
-		//	randomDistribution_no = std::uniform_real_distribution<float>(-1.0, 1.0);
-		//	randomDistribution_zo = std::uniform_real_distribution<float>(0.0, 1.0);
-
-		//	//updateTextures();
-		//	updateBuffers();
-		//}
+		
 	}
 	void DDGI::createTextures()
 	{
@@ -412,8 +378,34 @@ namespace Gaia
 		cmdBuf.cmdTransitionImageLayout(probeDepthImage, ImageLayout_GENERAL);
 		context->submit(cmdBuf);
 	}
-	void DDGI::updateBuffers()
+	void DDGI::updateBuffers(Scene& scene)
 	{
+		bounds.min = scene.getSceneBounds().min;
+		bounds.max = scene.getSceneBounds().max;
+
+		auto dimension = renderer->getContext()->getWindowSize();
+		width = dimension.first;
+		height = dimension.second;
+
+		glm::vec3 extent = (bounds.max - bounds.min);
+		if (extent.x > MAX_PROBES_PER_AXIS.x)
+		{
+			probeData.probeDistance.x = extent.x / MAX_PROBES_PER_AXIS.x;
+		}
+		if (extent.y > MAX_PROBES_PER_AXIS.y)
+		{
+			probeData.probeDistance.y = extent.y / MAX_PROBES_PER_AXIS.y;
+		}
+		if (extent.z > MAX_PROBES_PER_AXIS.z)
+		{
+			probeData.probeDistance.z = extent.z / MAX_PROBES_PER_AXIS.z;
+		}
+		// Compute the number of probes along each axis.
+		// Add 2 more probes to fully cover scene.
+		probeData.probeCounts = glm::ivec3(extent / probeData.probeDistance) + glm::ivec3(2);
+		probeData.gridStartPosition = bounds.min;
+		probeData.maxDistance = probeData.probeDistance.x * 1.5f;
+
 		IContext* context = renderer->getContext();
 		DDGIUniform ubo;
 

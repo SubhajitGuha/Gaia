@@ -15,17 +15,24 @@ struct Material
 	int metallicRoughnessTexture;
 	int normalTexture;
 };
+layout( push_constant ) uniform BufferIndices
+{
+	uint matBufferIndex;
+	uint transformBufferIndex;
+	uint mvpBufferIndex;
+	uint lightParamBufferIndex;
+} bufferIndices_;
 
-layout(set = 1, binding = 0) readonly buffer materialLayout
+layout(set = 0, binding = 1) readonly buffer materialLayout
 {
 	Material materials[];
-} materialBuffer;
+} materialBuffer[];
 
-layout(set = 1, binding = 1) uniform sampler2D textures[];
+layout(set = 0, binding = 3) uniform sampler2D textures[];
 
 void main()
 {
-	Material mat = materialBuffer.materials[materialId];
+	Material mat = materialBuffer[bufferIndices_.matBufferIndex].materials[materialId];
 
 	vec4 albedo = mat.baseColorTexture!=-1? texture(textures[mat.baseColorTexture], texCoord): vec4(mat.baseColorFactor);
 	if (albedo.a < 0.5)

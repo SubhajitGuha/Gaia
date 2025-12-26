@@ -138,7 +138,8 @@ namespace Gaia {
 		features.samplerAnisotropy = VK_TRUE;
 		features.depthClamp = VK_TRUE;
 		features.shaderInt64 = VK_TRUE;
-		
+		features.multiDrawIndirect = VK_TRUE;
+
 		VkPhysicalDeviceVulkan13Features features13;
 		features13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
 		features13.synchronization2 = true;
@@ -187,12 +188,16 @@ namespace Gaia {
 		uint32_t graphicsQueueFamilyIdx = vkbDevice.get_queue_index(vkb::QueueType::graphics).value();
 		VkQueue vkComputeQueue = vkbDevice.get_queue(vkb::QueueType::compute).value();
 		uint32_t computeQueueFamilyIdx = vkbDevice.get_queue_index(vkb::QueueType::compute).value();
+		VkQueue vkTransferQueue = vkbDevice.get_queue(vkb::QueueType::transfer).value();
+		uint32_t transferQueueFamilyIndex = vkbDevice.get_queue_index(vkb::QueueType::transfer).value();
 
 		deviceQueues_ = DeviceQueues{ 
 			.graphicsQueueFamilyIndex = graphicsQueueFamilyIdx,
-			.computeQueueFamilyIndex = computeQueueFamilyIdx, 
+			.computeQueueFamilyIndex = computeQueueFamilyIdx,
+			.transferQueueFamilyIndex = transferQueueFamilyIndex,
 			.graphicsQueue = vkGraphicsQueue, 
-			.computeQueue = vkComputeQueue };
+			.computeQueue = vkComputeQueue,
+			.transferQueue = vkTransferQueue};
 
 		//vma initilization
 		VmaVulkanFunctions vulkanFunctions = {};
@@ -422,7 +427,7 @@ namespace Gaia {
 		VkImageCreateInfo image_ci
 		{
 			.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-			.imageType = VK_IMAGE_TYPE_2D,
+			.imageType = vkImageType,
 			.format = getVkFormatFromFormat(desc.format),
 			.extent = VkExtent3D{
 				.width = desc.dimensions.width,
@@ -569,6 +574,133 @@ namespace Gaia {
 
 		DescriptorSetLayoutHandle handle = descriptorSetPool_.Create(std::move(set));
 		return {this, handle};
+	}
+	Holder<DescriptorSetLayoutHandle> VulkanContext::createBindlessDescriptorSetLayout()
+	{
+		const int numDescTypes = 4;
+		std::array<VkDescriptorType, numDescTypes> types{
+		  VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+		  VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+		  VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
+		  VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+		  //VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
+		};
+		std::array<VkDescriptorBindingFlags, numDescTypes> flags{};
+		VulkanDescriptorSetLayout layout{};
+		for (int i = 0; i < numDescTypes; i++)
+		{
+			VkDescriptorSetLayoutBinding newBind{};
+			newBind.binding = i;
+			newBind.descriptorCount = MAX_DESCRIPTOR_COUNT;
+			newBind.stageFlags = VK_SHADER_STAGE_ALL;
+			newBind.descriptorType = types[i];
+			layout.bindings.push_back(newBind);
+			flags[i] = VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT;
+		}
+		VkDescriptorSetLayoutBindingFlagsCreateInfo bindingFlags{};
+		bindingFlags.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO;
+		bindingFlags.pNext = nullptr;
+		bindingFlags.bindingCount = flags.size();
+		bindingFlags.pBindingFlags = flags.data();
+
+		VkDescriptorSetLayoutCreateInfo dslCI{};
+		dslCI.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+		dslCI.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT;
+		dslCI.pNext = &bindingFlags;
+		dslCI.bindingCount = layout.bindings.size();
+		dslCI.pBindings = layout.bindings.data();
+
+		vkCreateDescriptorSetLayout(vkDevice_, &dslCI, nullptr, &layout.descSetLayout);
+		VulkanDescriptorSet set{
+			.device_ = vkDevice_,
+			.layout_ = layout,
+		};
+
+		// create pool
+		std::array<VkDescriptorPoolSize, numDescTypes> poolSizes;
+		for (int i = 0; i < numDescTypes; i++)
+		{
+			VkDescriptorPoolSize poolSize{};
+			poolSize.descriptorCount = MAX_DESCRIPTOR_COUNT;
+			poolSize.type = types[i];
+
+			poolSizes[i] = poolSize;
+		}
+		VkDescriptorPoolCreateInfo dpCi{};
+		dpCi.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+		dpCi.flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT;
+		dpCi.maxSets = 1;
+		dpCi.poolSizeCount = poolSizes.size();
+		dpCi.pPoolSizes = poolSizes.data();
+		dpCi.pNext = nullptr;
+
+		GAIA_ASSERT(vkCreateDescriptorPool(vkDevice_, &dpCi, nullptr, &set.pool_) == VK_SUCCESS," ");
+		
+		VkDescriptorSetAllocateInfo allocateInfo{};
+		allocateInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+		allocateInfo.pNext = nullptr;
+		allocateInfo.descriptorPool = set.pool_;
+		allocateInfo.pSetLayouts = &set.layout_.descSetLayout;
+		allocateInfo.descriptorSetCount = 1;
+		
+		GAIA_ASSERT(vkAllocateDescriptorSets(vkDevice_, &allocateInfo, &set.set_) == VK_SUCCESS," ");
+
+		DescriptorSetLayoutHandle handle = descriptorSetPool_.Create(std::move(set));
+		return {this, handle};
+	}
+	void VulkanContext::updateDescriptorTexture(DescriptorSetLayoutHandle descHandle, TextureHandle textureHandle, SamplerHandle samplerHandle)
+	{
+		VulkanImage* texture = texturesPool_.get(textureHandle);
+		VulkanDescriptorSet* descSet = descriptorSetPool_.get(descHandle);
+		VulkanSampler* sampler = samplerPool_.get(samplerHandle);
+
+		VkDescriptorImageInfo imageInfo{};
+		imageInfo.sampler = sampler->sampler_;
+		imageInfo.imageView = texture->imageView_;
+		imageInfo.imageLayout = texture->vkImageLayout_;
+
+		VkDescriptorType type = texture->vkUsageFlags_ & VK_IMAGE_USAGE_STORAGE_BIT ?
+			VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+
+		VkWriteDescriptorSet write{};
+		write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+		write.pNext = nullptr;
+		write.descriptorCount = 1;
+		write.descriptorType = type;
+		write.write = descSet->set_;
+		write.dstArrayElement = textureHandle.index();
+		write.pImageInfo = &imageInfo;
+		write.dstBinding = type == VK_IMAGE_USAGE_STORAGE_BIT ? 2 : 3;
+		vkUpdateDescriptorSets(vkDevice_, 1, &write, 0, nullptr);
+	}
+	void VulkanContext::updateDescriptorBuffer(DescriptorSetLayoutHandle descHandle, BufferHandle bufferHandle)
+	{
+		VulkanBuffer* buffer = bufferPool_.get(bufferHandle);
+		VulkanDescriptorSet* descSet = descriptorSetPool_.get(descHandle);
+
+		VkDescriptorBufferInfo bufferInfo{};
+		bufferInfo.buffer = buffer->vkBuffer_;
+		bufferInfo.offset = 0;
+		bufferInfo.range = buffer->bufferSize_;
+
+		VkDescriptorType type = VK_DESCRIPTOR_TYPE_MAX_ENUM;
+		if (buffer->vkUsageFlags_ & VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT)
+			type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+		else if (buffer->vkUsageFlags_ & VK_BUFFER_USAGE_STORAGE_BUFFER_BIT)
+			type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+
+		GAIA_ASSERT((type != VK_DESCRIPTOR_TYPE_MAX_ENUM), "");
+
+		VkWriteDescriptorSet write{};
+		write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+		write.pNext = nullptr;
+		write.descriptorCount = 1;
+		write.descriptorType = type;
+		write.write = descSet->set_;
+		write.dstArrayElement = bufferHandle.index();
+		write.pBufferInfo = &bufferInfo;
+		write.dstBinding = type == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER ? 0 : 1;
+		vkUpdateDescriptorSets(vkDevice_, 1, &write, 0, nullptr);
 	}
 	Holder<SamplerHandle> VulkanContext::createSampler(SamplerStateDesc& desc)
 	{
@@ -742,6 +874,7 @@ namespace Gaia {
 		getPipeline(handle);
 		return {this, handle};
 	}
+	
 	void VulkanContext::destroy(BufferHandle handle)
 	{
 		VulkanBuffer* buffer = bufferPool_.get(handle);
@@ -2103,10 +2236,14 @@ if(shaderModuleState)\
 			// RGBA formats
 		case Format_RGBA_UN8:
 			return VK_FORMAT_R8G8B8A8_UNORM;
+		case Format_RGBA_UN16:
+			return VK_FORMAT_R16G16B16A16_UNORM;
 		case Format_RGBA_SRGB8:
 			return VK_FORMAT_R8G8B8A8_SRGB;
 		case Format_RGBA_UI8:
 			return VK_FORMAT_R8G8B8A8_UINT;
+		case Format_RGBA_UI16:
+			return VK_FORMAT_R16G16B16A16_UINT;
 		case Format_RGBA_UI32:
 			return VK_FORMAT_R32G32B32A32_UINT;
 		case Format_RGBA_SI8:
@@ -2119,7 +2256,6 @@ if(shaderModuleState)\
 			return VK_FORMAT_R16G16B16A16_SFLOAT;
 		case Format_RGBA_F32:
 			return VK_FORMAT_R32G32B32A32_SFLOAT;
-
 			// BGRA formats
 		case Format_BGRA_UN8:
 			return VK_FORMAT_B8G8R8A8_UNORM;
@@ -2526,7 +2662,7 @@ if(shaderModuleState)\
 	VulkanImmediateCommands::VulkanImmediateCommands(VkDevice device, uint32_t queueFamilyIndex, const char* debugName)
 		: device_(device), queueFamilyIndex_(queueFamilyIndex), debugName_(debugName)
 	{
-		vkGetDeviceQueue(device, queueFamilyIndex, 0, &queue_);
+		vkGetDeviceQueue(device, queueFamilyIndex_, 0, &queue_);
 		
 		//create a command buffer pool
 		VkCommandPoolCreateInfo cp_ci{
@@ -2579,7 +2715,7 @@ if(shaderModuleState)\
 		//wait until a command buffer is available
 		while (numAvailableCommandBuffers_ == 0)
 		{
-			GAIA_CORE_INFO("Waiting for command buffers.....");
+			GAIA_CORE_INFO("Waiting for command buffers on thread {} .....", std::this_thread::get_id());
 			purge();
 		}
 
@@ -2980,6 +3116,69 @@ if(shaderModuleState)\
 			&rtps->sbtEntryCallable,
 			width, height, depth);
 	}
+	void VulkanCommandBuffer::cmdUpdateTLAS(AccelStructHandle accelHandle, BufferHandle instancesBufferHandle)
+	{
+		if (accelHandle.isEmpty())
+		{
+			return;
+		}
+
+		VulkanAccelerationStructure* accelerationStructure = ctx_->accelStructurePool_.get(accelHandle);
+
+		VkAccelerationStructureGeometryKHR accelStructGeometry{
+			.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR,
+			.geometryType = VK_GEOMETRY_TYPE_INSTANCES_KHR,
+			.geometry = {
+				.instances = {
+					.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_INSTANCES_DATA_KHR,
+					.arrayOfPointers = false,
+					.data = {.deviceAddress = ctx_->gpuAddress(instancesBufferHandle)},
+				}
+			},
+			.flags = VK_GEOMETRY_OPAQUE_BIT_KHR,
+		};
+
+		VkAccelerationStructureBuildGeometryInfoKHR accelerationStructureBuildGeometryInfo_{
+			.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR,
+			.type = VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR,
+			.flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR | VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR,
+			.geometryCount = 1,
+			.pGeometries = &accelStructGeometry,
+		};
+
+		VkAccelerationStructureBuildSizesInfoKHR accelerationStructureBuildSizesInfo{
+			.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR,
+		};
+		vkGetAccelerationStructureBuildSizesKHR(ctx_->getDevice(),
+			VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR,
+			&accelerationStructureBuildGeometryInfo_,
+			&accelerationStructure->buildRangeInfo.primitiveCount,
+			&accelerationStructureBuildSizesInfo);
+
+		BufferDesc scratchBufDesc{
+			.usage_type = BufferUsageBits_AccelStructStorage,
+			.storage_type = StorageType_Device,
+			.size = accelerationStructureBuildSizesInfo.buildScratchSize,
+		};
+		accelerationStructure->scratchBuffer = ctx_->createBuffer(scratchBufDesc);
+
+		VkAccelerationStructureBuildGeometryInfoKHR accelerationStructureBuildGeometryInfo{
+			.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR,
+			.type = VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR,
+			.flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR | VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR,
+			.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR,
+			.srcAccelerationStructure = accelerationStructure->vkAccelStructure,
+			.dstAccelerationStructure = accelerationStructure->vkAccelStructure,
+			.geometryCount = 1,
+			.pGeometries = &accelStructGeometry,
+			.scratchData = {.deviceAddress = ctx_->gpuAddress(accelerationStructure->scratchBuffer)},
+		};
+
+		const VkAccelerationStructureBuildRangeInfoKHR* accelerationBuildStructureRangeInfos[] = { &accelerationStructure->buildRangeInfo };
+
+		vkCmdBuildAccelerationStructuresKHR(commandBufferWraper_->cmdBuffer_, 1,
+			&accelerationStructureBuildGeometryInfo, accelerationBuildStructureRangeInfos);
+	}
 	void VulkanCommandBuffer::cmdCopyBufferToBuffer(BufferHandle srcBufferHandle, BufferHandle dstBufferHandle, uint32_t offset)
 	{
 		VulkanBuffer* srcBuffer = ctx_->bufferPool_.get(srcBufferHandle);
@@ -3016,6 +3215,23 @@ if(shaderModuleState)\
 			.layerCount = vkImage->numLayers_,
 		};
 		vkImage->transitionLayout(commandBufferWraper_->cmdBuffer_, vkNewLayout, srcMask, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, imageRange);
+	}
+	void VulkanCommandBuffer::cmdTransitionImageLayoutTransferQueue(TextureHandle imageHandle, ImageLayout newLayout)
+	{
+		VulkanImage* vkImage = ctx_->texturesPool_.get(imageHandle);
+		VkImageLayout vkNewLayout = getVkImageLayoutFromImageLayout(newLayout);
+		GAIA_ASSERT(vkImage != nullptr, "");
+		VkPipelineStageFlags srcMask = VK_PIPELINE_STAGE_TRANSFER_BIT;
+
+		VkImageSubresourceRange imageRange{
+			.aspectMask = vkImage->getImageAspectFlags(),
+			.baseMipLevel = 0,
+			.levelCount = vkImage->numLevels_,
+			.baseArrayLayer = 0,
+			.layerCount = vkImage->numLayers_,
+		};
+		vkImage->transitionLayout(commandBufferWraper_->cmdBuffer_, vkNewLayout, srcMask, VK_PIPELINE_STAGE_TRANSFER_BIT, imageRange);
+
 	}
 	void VulkanCommandBuffer::cmdBindGraphicsPipeline(RenderPipelineHandle renderPipeline)
 	{
@@ -3331,6 +3547,11 @@ if(shaderModuleState)\
 	void VulkanCommandBuffer::cmdDrawIndexed(uint32_t indexCount, uint32_t instanceCount, uint32_t firstIndex, uint32_t vertexOffset, uint32_t firstInstance)
 	{
 		vkCmdDrawIndexed(commandBufferWraper_->cmdBuffer_, indexCount, instanceCount, firstInstance, vertexOffset, firstInstance);
+	}
+	void VulkanCommandBuffer::cmdDrawIndexedIndirect(BufferHandle indirectCmdBuffer, int offset, uint32_t drawCount, uint32_t stride)
+	{
+		VulkanBuffer* indirectBuffer = ctx_->bufferPool_.get(indirectCmdBuffer);
+		vkCmdDrawIndexedIndirect(commandBufferWraper_->cmdBuffer_, indirectBuffer->vkBuffer_, offset, drawCount, stride);
 	}
 	void VulkanCommandBuffer::cmdBindComputePipeline(ComputePipelineHandle handle)
 	{

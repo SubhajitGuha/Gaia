@@ -1,5 +1,7 @@
 #include "pch.h"
 #include "Scene.h"
+#include "Gaia/Renderer/Vulkan/VulkanClasses.h"
+#include "Gaia/Application.h"
 
 namespace Gaia {
 	Scene::Scene(const SceneDescriptor& desc) : sceneDesc_(desc)
@@ -14,22 +16,26 @@ namespace Gaia {
 	{
 		return std::make_shared<Scene>(desc);
 	}
+	void Scene::Load()
+	{
+
+	}
 
 	glm::mat4 Scene::getLocalTransform(int nodeHierarchyIndex)
 	{
-		return mesh_->localTransforms[nodeHierarchyIndex];
+		return mesh_->m_transforms[nodeHierarchyIndex].localTransform;
 	}
 
 	void Scene::setTransform(int nodeHierarchyIndex, glm::mat4& newTransform)
 	{
 		isTransformUpdated_ = true;
-		mesh_->localTransforms[nodeHierarchyIndex] = newTransform;
+		mesh_->m_transforms[nodeHierarchyIndex].localTransform = newTransform;
 		updateTransform(nodeHierarchyIndex);
 	}
 
 	glm::mat4 Scene::getGlobalTransform(int nodeHierarchyIndex)
 	{
-		return mesh_->globalTransforms[nodeHierarchyIndex];
+		return mesh_->m_transforms[nodeHierarchyIndex].globalTransform;
 	}
 
 	void Scene::updateTransform(int nodeIndex)
@@ -38,14 +44,14 @@ namespace Gaia {
 		{
 			return;
 		}
-		Hierarchy& current_hierarchy = mesh_->m_hierarchy[nodeIndex];
-		if (current_hierarchy.parent != -1)
-			mesh_->globalTransforms[nodeIndex] = mesh_->globalTransforms[current_hierarchy.parent] * mesh_->localTransforms[nodeIndex];
+		Transform& current_transform = mesh_->m_transforms[nodeIndex];
+		if (current_transform.parent != -1)
+			current_transform.globalTransform = mesh_->m_transforms[current_transform.parent].globalTransform * current_transform.localTransform;
 		else
-			mesh_->globalTransforms[nodeIndex] = mesh_->localTransforms[nodeIndex];
+			current_transform.globalTransform = current_transform.localTransform;
 
-		updateTransform(current_hierarchy.firstChild);
-		updateTransform(current_hierarchy.nextSibling);
+		updateTransform(current_transform.firstChild);
+		updateTransform(current_transform.nextSibling);
 	}
 
 	void Scene::update(TimeStep ts)
